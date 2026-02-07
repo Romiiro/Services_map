@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>Excluded services</title>
+    <link rel="stylesheet" href="/static/layout.css">
+    <style>
+        body { font-family: Arial, sans-serif; }
+        table { border-collapse: collapse; width: 100%; }
+        th, td { border: 1px solid #ccc; padding: 6px; vertical-align: top; }
+        .yes { color: green; font-weight: bold; }
+        .no { color: #888; }
+        .b-item { margin-bottom: 4px; }
+    </style>
+</head>
+<body>
+
+{% set title = "Excluded services" %}
+{% include "_top_panel.html" %}
+
+<div class="table-wrapper">
+    <table id="tbl">
+        <thead>
+            <tr>
+                <th>Name</th>
+                <th>Code KE</th>
+                <th>Type</th>
+                <th>NMA</th>
+                <th>Action</th>
+            </tr>
+        </thead>
+        <tbody></tbody>
+    </table>
+</div>
+
+<script>
+fetch("/api/services/excluded")
+    .then(r => r.json())
+    .then(data => {
+        const tbody = document.querySelector("#tbl tbody");
+        for (const s of data) {
+            const tr = document.createElement("tr");
+            tr.innerHTML = `
+                <td>${s.service_name}</td>
+                <td>${s.code_ke || ""}</td>
+                <td>${s.service_type || ""}</td>
+                <td>${s.is_nma ? "Да" : "Нет"}</td>
+                <td>
+                    <button onclick="includeService(${s.service_id})">
+                        Вернуть
+                    </button>
+                </td>
+            `;
+            tbody.appendChild(tr);
+        }
+    });
+
+function includeService(id) {
+    fetch(`/api/services/${id}/include`, {method: "POST"})
+        .then(() => location.reload());
+}
+</script>
+
+</body>
+</html>

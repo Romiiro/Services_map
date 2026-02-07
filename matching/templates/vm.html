@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>VM mapping</title>
+
+    <link rel="stylesheet" href="/static/details.css">
+    <link rel="stylesheet" href="/static/layout.css">
+
+    <style>
+        body { font-family: Arial, sans-serif; }
+
+        table {
+            border-collapse: collapse;
+            width: 100%;
+        }
+
+        th, td {
+            border: 1px solid #ccc;
+            padding: 6px;
+            vertical-align: top;
+        }
+
+        tr.processed {
+            background: #e6ffe6;
+        }
+
+        tr.unprocessed {
+            background: #fff;
+        }
+
+        .badge {
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 12px;
+            margin-left: 6px;
+        }
+
+        .badge.auto {
+            background: #e0e0ff;
+        }
+
+        .badge.finalized {
+            background: #e0ffe0;
+        }
+
+        .badge.unassigned {
+            background: #ffe0e0;
+        }
+
+        .match-card {
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            padding: 10px;
+            margin-bottom: 10px;
+            background: #fafafa;
+        }
+
+        .match-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 6px;
+        }
+
+        .match-title {
+            font-weight: bold;
+        }
+
+        .match-form {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+            flex-wrap: wrap;
+            margin-top: 6px;
+        }
+
+        .match-form input[type="text"] {
+            padding: 3px;
+        }
+
+        .match-form textarea {
+            padding: 4px;
+        }
+
+        .match-form label {
+            white-space: nowrap;
+        }
+
+        .match-form button {
+            padding: 4px 10px;
+        }
+    </style>
+</head>
+
+<body>
+
+{% set title = "Virtual Machines" %}
+{% set filters %}
+<form method="get" style="margin-bottom:10px;">
+    <label>
+        VM:
+        <input type="text"
+               name="q"
+               value="{{ request.query_params.get('q','') }}"
+               placeholder="search..."
+               onchange="this.form.submit()">
+    </label>
+
+    <label>
+        Status:
+        <select name="status" onchange="this.form.submit()">
+            <option value="">— all —</option>
+            <option value="unassigned" {% if request.query_params.get('status') == 'unassigned' %}selected{% endif %}>
+                no service
+            </option>
+            <option value="auto" {% if request.query_params.get('status') == 'auto' %}selected{% endif %}>
+                auto / not finalized
+            </option>
+            <option value="finalized" {% if request.query_params.get('status') == 'finalized' %}selected{% endif %}>
+                finalized
+            </option>
+        </select>
+    </label>
+
+    <button type="submit">Apply</button>
+
+    <button type="button"
+            onclick="window.location='{{ request.url.path }}'">
+        Reset
+    </button>
+</form>
+{% endset %}
+
+{% include "_top_panel.html" %}
+
+<div class="table-wrapper">
+<table>
+    <tr>
+        <th>VM</th>
+        <th>vApp</th>
+        <th>Cluster</th>
+        <th>Service ID</th>
+        <th>Service</th>
+        <th>RTO</th>
+        <th>RPO</th>
+        <th>Status</th>
+        <th>Action</th>
+    </tr>
+
+    {% for vm in rows %}
+    <tr class="{{ 'processed' if vm.finalized else 'unprocessed' }}">
+        <td>{{ vm.vm_name }}</td>
+        <td>{{ vm.vapp or '—' }}</td>
+        <td>{{ vm.cluster or '—' }}</td>
+        <td>
+            {% if vm.sid %}
+                {% if vm.sid_valid %}
+                    <code>{{ vm.sid }}</code>
+                {% else %}
+                    <code style="color:#a00; font-weight:bold;">
+                        {{ vm.sid }}
+                    </code>
+                {% endif %}
+            {% else %}
+                —
+            {% endif %}
+        </td>
+        <td>{{ vm.service_name or '—' }}</td>
+        <td>{{ vm.rpo or '—' }}</td>
+        <td>{{ vm.rto or '—' }}</td>
+        <td>
+            {% if not vm.service_name %}
+                <span class="badge unassigned">no service</span>
+            {% else %}
+                {% if vm.finalized %}
+                    <span class="badge finalized">finalized</span>
+                {% else %}
+                    <span class="badge auto">auto / not finalized</span>
+                {% endif %}
+            {% endif %}
+        </td>
+        <td>
+            {% if not vm.finalized %}
+                <button onclick="loadCandidates({{ vm.vm_id }})">
+                    show candidates
+                </button>
+            {% else %}
+                —
+            {% endif %}
+            <button class="btn-secondary"
+                    onclick="toggleDetails(
+                        'details-{{ vm.vm_id }}',
+                        '/api/vm/{{ vm.vm_id }}'
+                    )">
+                Details
+            </button>
+        </td>
+    </tr>
+
+    <tr id="matches-{{ vm.vm_id }}" style="display:none;">
+        <td colspan="9">
+            <div></div>
+        </td>
+    </tr>
+
+    <tr id="details-{{ vm.vm_id }}" style="display:none;">
+        <td colspan="9">
+            <div class="details-box"></div>
+        </td>
+    </tr>
+    {% endfor %}
+</table>
+</div>
+
+<script src="/static/details.js"></script>
+<script src="/static/action.js"></script>
+
+<script>
+function loadCandidates(vmId) {
+    const row = document.getElementById("matches-" + vmId);
+    const container = row.querySelector("div");
+
+    if (row.style.display === "table-row") {
+        row.style.display = "none";
+        return;
+    }
+
+    fetch(`/api/vm/${vmId}/candidates`)
+        .then(r => r.json())
+        .then(data => {
+            let html = "";
+
+            if (!data.a.length && !data.b.length) {
+                html += `<div class="match-card">
+                    No matching suggestions available
+                </div>`;
+            }
+
+            if (data.a.length) {
+                html += "<h4>Possible A</h4>";
+                for (const a of data.a) {
+                    html += `
+                    <div class="match-card">
+                        <label>
+                            <input type="radio" name="a-${vmId}" value="${a.source_a_id}">
+                            ${a.name}
+                        </label>
+                    </div>`;
+                }
+            }
+
+            if (data.b.length) {
+                html += "<h4>Possible B</h4>";
+                for (const b of data.b) {
+                    html += `
+                    <div class="match-card">
+                        <label>
+                            <input type="checkbox"
+                                   class="b-select"
+                                   data-vm="${vmId}"
+                                   value="${b.source_b_id}">
+                            ${b.name}
+                        </label>
+                    </div>`;
+                }
+            }
+
+            html += `
+            <div class="match-card" style="background:#f0f8ff;">
+                <div class="match-form">
+                    <label>
+                        <input type="checkbox" id="mon-${vmId}">
+                        Monitoring
+                    </label>
+
+                    <label>
+                        SLA:
+                        <input type="text" id="sla-${vmId}" size="10">
+                    </label>
+
+                    <label>
+                        RTO:
+                        <input type="text" id="rto-${vmId}" size="6">
+                    </label>
+
+                    <label>
+                        RPO:
+                        <input type="text" id="rpo-${vmId}" size="6">
+                    </label>
+
+                    <button onclick="approveVm(${vmId})">
+                        Approve
+                    </button>
+                </div>
+            </div>`;
+
+            container.innerHTML = html;
+            row.style.display = "table-row";
+        });
+}
+
+function approveVm(vmId) {
+    const aRadio = document.querySelector(`input[name="a-${vmId}"]:checked`);
+    const sourceAId = aRadio ? aRadio.value : null;
+
+    const sourceBIds = [];
+    document
+        .querySelectorAll(`.b-select[data-vm="${vmId}"]:checked`)
+        .forEach(cb => sourceBIds.push(cb.value));
+
+    fetch(`/api/vm/${vmId}/approve`, {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({
+            source_a_id: sourceAId,
+            source_b_ids: sourceBIds,
+            service_fields: {
+                monitoring: document.getElementById(`mon-${vmId}`).checked,
+                sla: document.getElementById(`sla-${vmId}`).value,
+                rto: document.getElementById(`rto-${vmId}`).value,
+                rpo: document.getElementById(`rpo-${vmId}`).value
+            }
+        })
+    })
+    .then(r => r.json())
+    .then(() => location.reload());
+}
+</script>
+
+</body>
+</html>

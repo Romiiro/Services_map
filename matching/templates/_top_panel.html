@@ -1,0 +1,54 @@
+<div class="top-panel">
+    <a href="/" class="{% if page == 'mapping' %}active{% endif %}">
+        Mapping
+    </a>
+
+    <a href="/vms" class="{% if page == 'vms' %}active{% endif %}">
+        VM
+    </a>
+
+    <a href="/services" class="{% if page == 'services' %}active{% endif %}">
+        Final services
+    </a>
+
+    <a href="/b-unmapped"
+        class="{% if page == 'b-unmapped' %}active{% endif %}">
+        B without mapping
+    </a>
+
+    <a href="/excluded/a" class="{% if page == 'excluded_a' %}active{% endif %}">
+        Excluded A
+    </a>
+
+    <a href="/excluded/b" class="{% if page == 'excluded_b' %}active{% endif %}">
+        Excluded B
+    </a>
+
+    <a href="/excluded/services"
+       class="{% if page == 'excluded-services' %}active{% endif %}">
+        Excluded services
+    </a>
+
+    {% if title or filters %}
+        <div class="top-toolbar">
+            {% if title %}
+                <h2>{{ title }}</h2>
+            {% endif %}
+
+            {% if filters %}
+                {{ filters | safe }}
+            {% endif %}
+        </div>
+    {% endif %}
+
+    <div class="top-panel-divider"></div>
+
+    <div class="top-panel-actions">
+       {% if export_url %}
+           <a class="btn"
+              href="{{ export_url }}">
+               Export to Excel
+            </a>
+        {% endif %}
+    </div>
+</div>

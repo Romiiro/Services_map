@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>Service mapping</title>
+    <link rel="stylesheet" href="/static/details.css">
+    <link rel="stylesheet" href="/static/layout.css">
+    <style>
+        body { font-family: Arial, sans-serif; }
+        table { border-collapse: collapse; width: 100%; }
+        th, td { border: 1px solid #ccc; padding: 6px; }
+        tr.processed { background: #e6ffe6; }
+        tr.unprocessed { background: #fff; }
+        button { padding: 4px 8px; }
+
+        .match-card {
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            padding: 10px;
+            margin-bottom: 10px;
+            background: #fafafa;
+        }
+
+        .match-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 6px;
+        }
+
+        .match-title {
+            font-weight: bold;
+        }
+
+        .badge {
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 12px;
+            margin-left: 6px;
+        }
+
+        .badge.score {
+            background: #e0e0ff;
+        }
+
+        .badge.weak {
+            background: #ffe0e0;
+        }
+
+        .badge.strong {
+            background: #e0ffe0;
+        }
+
+        .match-form {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+            flex-wrap: wrap;
+            margin-top: 6px;
+        }
+
+        .match-form input[type="text"] {
+            padding: 3px;
+        }
+
+        .match-form label {
+            white-space: nowrap;
+        }
+
+        .match-form button {
+            padding: 4px 10px;
+        }
+
+    </style>
+</head>
+
+
+
+<body>
+
+{% set title = "Services A" %}
+{% set filters %}
+<form method="get" style="margin-bottom:10px;">
+        <label>
+            Name:
+            <input type="text"
+                   name="q"
+                   value="{{ request.query_params.get('q','') }}"
+                   placeholder="search..."
+                   onchange="this.form.submit()">
+        </label>
+        <label>
+            Тип:
+            <select name="type" onchange="this.form.submit()">
+                <option value="">— все —</option>
+                {% for t in types %}
+                    <option value="{{ t }}" {% if t == current_type %}selected{% endif %}>
+                        {{ t }}
+                    </option>
+                {% endfor %}
+            </select>
+        </label>
+        <label>
+            НМА:
+            <select name="is_nma" onchange="this.form.submit()">
+                <option value="">— все —</option>
+                <option value="1" {% if current_nma == 1 %}selected{% endif %}>Да</option>
+                <option value="0" {% if current_nma == 0 %}selected{% endif %}>Нет</option>
+            </select>
+        </label>
+    <button type="submit">Применить</button>
+
+        <button type="button"
+        onclick="window.location='{{ request.url.path }}'">
+            Сбросить
+        </button>
+    </form>
+{% endset %}
+
+{% include "_top_panel.html" %}
+
+<div class="table-wrapper">
+    <table>
+        <tr>
+            <th>Source A ID</th>
+            <th>Name</th>
+            <th>Code KE</th>
+            <th>Type</th>
+            <th>НМА</th>
+            <th>Status</th>
+            <th>Action</th>
+        </tr>
+
+        {% for source_id, name, code_ke, service_type, is_nma, processed in rows %}
+        <tr class="{{ 'processed' if processed else 'unprocessed' }}">
+            <td>{{ source_id }}</td>
+            <td>{{ name }}</td>
+            <td>{{ code_ke }}</td>
+            <td>{{ service_type }}</td>
+            <td>
+                {% if is_nma %}
+                    <span style="color:#006600;font-weight:bold;">Да</span>
+                {% else %}
+                    Нет
+                {% endif %}
+            </td>
+            <td>
+                {% if processed %}
+                    confirmed
+                {% else %}
+                    {% if source_id in matched_ids %}
+                        has matches
+                    {% else %}
+                        no matches
+                    {% endif %}
+                {% endif %}
+            </td>
+            <td>
+                {% if not processed %}
+                    <button onclick="loadMatches('{{ source_id }}', '{{ name }}')">
+                        show matches
+                    </button>
+                {% else %}
+                    —
+                {% endif %}
+                <button class="btn-secondary"
+                        onclick="toggleDetails(
+                            'details-{{ source_id }}',
+                            '/api/details/source-a/{{ source_id }}'
+                        )">
+                    Details
+                </button>
+                <button
+                    style="color:#a00;"
+                    onclick="excludeSource('A', '{{ source_id }}')">
+                    Exclude
+                </button>
+            </td>
+        </tr>
+
+        <tr id="matches-{{ source_id }}" style="display:none;">
+            <td colspan="7">
+                <div></div>
+            </td>
+        </tr>
+        <tr id="details-{{ source_id }}" style="display:none;">
+        <td colspan="7">
+            <div class="details-box"></div>
+        </td>
+    </tr>
+        {% endfor %}
+    </table>
+</div>
+
+<script src="/static/details.js"></script>
+<script src="/static/action.js"></script>
+<script>
+    window.bResponsibles = {};
+    window.aResponsibles = {};
+
+    function rebuildResponsibles(sourceAId) {
+        const respSet = new Set();
+
+        // A — всегда
+        if (window.aResponsibles[sourceAId]) {
+            window.aResponsibles[sourceAId].forEach(r => respSet.add(r));
+        }
+
+        // B — только выбранные
+        document
+            .querySelectorAll(`.b-select[data-source-a="${sourceAId}"]:checked`)
+            .forEach(cb => {
+                const bId = cb.value;
+                if (window.bResponsibles[bId]) {
+                    window.bResponsibles[bId].forEach(r => respSet.add(r));
+                }
+            });
+
+        const input = document.getElementById(`resp-${sourceAId}`);
+        if (input) {
+            input.value = Array.from(respSet).join("; ");
+        }
+    }
+
+function loadMatches(sourceAId) {
+    const row = document.getElementById("matches-" + sourceAId);
+    const container = row.querySelector("div");
+
+    if (row.style.display === "table-row") {
+        row.style.display = "none";
+        return;
+    }
+
+    window.bResponsibles = {};
+    window.aResponsibles[sourceAId] = [];
+
+    fetch(`/api/a/${sourceAId}/matches`)
+        .then(r => r.json())
+        .then(data => {
+            let html = "<ul>";
+
+            // --- A responsibles (берём один раз) ---
+            if (data.length) {
+                const ownerA = data[0][9];
+                const techA  = data[0][10];
+
+                if (ownerA) window.aResponsibles[sourceAId].push(ownerA.trim());
+                if (techA)  window.aResponsibles[sourceAId].push(techA.trim());
+            }
+
+            // --- B cards ---
+            for (const m of data) {
+                const sourceBId = m[0];
+                const resp = m[7];
+                const tech = m[8];
+
+                window.bResponsibles[sourceBId] = [];
+
+                if (resp) window.bResponsibles[sourceBId].push(resp.trim());
+                if (tech) window.bResponsibles[sourceBId].push(tech.trim());
+
+                html += `
+                <div class="match-card">
+                    <div class="match-header">
+                        <div class="match-title">
+                            <input type="checkbox"
+                                   class="b-select"
+                                   data-source-a="${sourceAId}"
+                                   value="${sourceBId}"
+                                   onchange="rebuildResponsibles('${sourceAId}')">
+
+                            ${m[3]}
+                            <span class="badge score">score ${m[1].toFixed(1)}</span>
+                            <span class="badge ${m[2]}">${m[2]}</span>
+                            <button onclick="rejectMatch('${sourceAId}', '${sourceBId}')"
+                                    style="margin-left:10px; color:#a00;">
+                                ✖ Not a match
+                            </button>
+                        </div>
+                    </div>
+                </div>`;
+            }
+
+            html += "</ul>";
+
+            // --- form ---
+            html += `
+                <div class="match-card" style="background:#f0f8ff;">
+                    <div class="match-form">
+                        <label>
+                            <input type="checkbox" id="mon-${sourceAId}">
+                            Мониторится
+                        </label>
+
+                        <label>
+                            SLA:
+                            <input type="text" id="sla-${sourceAId}" size="10">
+                        </label>
+
+                        <label>
+                            Zabbix name:
+                            <input type="text" id="zbx-${sourceAId}" size="25">
+                        </label>
+
+                        <label>
+                            Ответственные:
+                            <input type="text" id="resp-${sourceAId}" size="25">
+                        </label>
+
+                        <button onclick="confirmSelected('${sourceAId}')">
+                            Confirm selected
+                        </button>
+
+                        <button onclick="confirmWithoutMatches('${sourceAId}')">
+                            Confirm without matches
+                        </button>
+                    </div>
+                </div>`;
+
+            container.innerHTML = html;
+            rebuildResponsibles(sourceAId);
+            row.style.display = "table-row";
+        });
+    }
+
+    function confirmSelected(sourceAId) {
+        const sourceBIds = [];
+
+        document
+            .querySelectorAll(`.b-select[data-source-a="${sourceAId}"]:checked`)
+            .forEach(cb => sourceBIds.push(cb.value));
+
+        submitConfirm(sourceAId, sourceBIds);
+    }
+
+
+    function confirmWithoutMatches(sourceAId) {
+        submitConfirm(sourceAId, []);
+    }
+
+    function submitConfirm(sourceAId, sourceBIds) {
+        const monitoring = document.getElementById(`mon-${sourceAId}`).checked;
+        const sla = document.getElementById(`sla-${sourceAId}`).value;
+        const responsibles = document.getElementById(`resp-${sourceAId}`).value;
+        const zabbixName = document.getElementById(`zbx-${sourceAId}`).value;
+
+        fetch("/api/confirm", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({
+                source_a_id: sourceAId,
+                source_b_ids: sourceBIds,
+                sla: sla,
+                responsibles: responsibles,
+                monitoring: monitoring,
+                zabbix_name: zabbixName
+            })
+        })
+        .then(r => r.json())
+        .then(() => location.reload());
+    }
+
+    function rejectMatch(sourceAId, sourceBId) {
+        if (!confirm("Пометить как неправильное совпадение?")) {
+            return;
+        }
+
+        fetch("/api/match/reject", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({
+                source_a_id: sourceAId,
+                source_b_id: sourceBId
+            })
+        })
+        .then(r => r.json())
+        .then(() => {
+            // убираем карточку из UI без reload
+            location.reload();
+        });
+    }
+</script>
+
+</body>
+</html>

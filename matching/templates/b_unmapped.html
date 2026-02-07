@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>B services without mapping</title>
+    <style>
+        body { font-family: Arial, sans-serif; }
+        table { border-collapse: collapse; width: 100%; }
+        th, td { border: 1px solid #ccc; padding: 6px; }
+        .rejected { background: #fff3cd; }
+        .never { background: #f8d7da; }
+    </style>
+    <link rel="stylesheet" href="/matching/static/details.css">
+    <link rel="stylesheet" href="/matching/static/layout.css">
+</head>
+<body>
+
+{% set title = "Services B without mapping" %}
+
+{% include "_top_panel.html" %}
+
+<div class="table-wrapper">
+    <table>
+        <tr>
+            <th>Name</th>
+            <th>Company</th>
+            <th>Subgroup</th>
+            <th>Status</th>
+            <th>Reason</th>
+            <th>Action</th>
+        </tr>
+
+        {% for b in items %}
+        <tr class="{{ 'rejected' if b.reason == 'matched but rejected' else 'never' }}">
+            <td>{{ b.name }}</td>
+            <td>{{ b.company }}</td>
+            <td>{{ b.subgroup }}</td>
+            <td>{{ b.status }}</td>
+            <td>{{ b.reason }}</td>
+            <td>
+                <a href="#"
+                   onclick="toggleDetails(
+                       'details-{{ b.source_b_id }}',
+                       '/api/details/source-b/{{ b.source_b_id }}'
+                   ); return false;">
+                   Details
+                </a>
+                <button
+                    style="color:#a00;"
+                    onclick="excludeSource('B', '{{ b.source_b_id }}')">
+                    Exclude
+                </button>
+            </td>
+        </tr>
+        <tr id="details-{{ b.source_b_id }}" style="display:none;">
+            <td colspan="6">
+                <div class="details-box"></div>
+            </td>
+        </tr>
+        {% endfor %}
+    </table>
+</div>
+
+<script src="/matching/static/details.js"></script>
+<script src="/matching/static/action.js"></script>
+
+</body>
+</html>

@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>Excluded B</title>
+    <link rel="stylesheet" href="/static/layout.css">
+    <style>
+        body { font-family: Arial, sans-serif; }
+        table { border-collapse: collapse; width: 100%; }
+        th, td { border: 1px solid #ccc; padding: 6px; vertical-align: top; }
+        .yes { color: green; font-weight: bold; }
+        .no { color: #888; }
+        .b-item { margin-bottom: 4px; }
+    </style>
+</head>
+<body>
+
+{% set title = "Excluded B" %}
+{% set filters = "" %}
+{% include "_top_panel.html" %}
+
+<div class="table-wrapper">
+    <table>
+        <thead>
+            <tr>
+                <th>Source B ID</th>
+                <th>Name</th>
+                <th>Company</th>
+                <th>Subgroup</th>
+                <th>Status</th>
+                <th>Action</th>
+            </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+    </table>
+</div>
+
+<script src="/static/action.js"></script>
+
+<script>
+fetch("/api/excluded/b")
+    .then(r => r.json())
+    .then(rows => {
+        const tbody = document.getElementById("rows");
+
+        for (const b of rows) {
+            const tr = document.createElement("tr");
+            tr.innerHTML = `
+                <td>${b.source_b_id}</td>
+                <td>${b.name}</td>
+                <td>${b.company || ""}</td>
+                <td>${b.subgroup || ""}</td>
+                <td>${b.status || ""}</td>
+                <td>
+                    <button onclick="includeB('${b.source_b_id}')">
+                        Вернуть
+                    </button>
+                </td>
+            `;
+            tbody.appendChild(tr);
+        }
+    });
+
+function includeB(id) {
+    fetch("/api/source/include", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({
+            source_type: "B",
+            source_id: id
+        })
+    }).then(() => location.reload());
+}
+</script>
+
+</body>
+</html>

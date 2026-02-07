@@ -1,0 +1,48 @@
+/* ===== Details common ===== */
+
+.details-box {
+    background: #f9f9f9;
+    border: 1px solid #ddd;
+    padding: 10px;
+}
+
+.details-section {
+    margin-bottom: 14px;
+}
+
+.details-title {
+    font-weight: bold;
+    margin-bottom: 6px;
+    color: #333;
+}
+
+.details-grid {
+    display: grid;
+    grid-template-columns: 200px 1fr;
+    gap: 4px 12px;
+}
+
+.details-label {
+    color: #666;
+    font-size: 13px;
+}
+
+.details-value {
+    white-space: pre-wrap;
+}
+
+/* ===== B cards ===== */
+
+.b-card {
+    border: 1px solid #ddd;
+    padding: 8px;
+    margin-bottom: 8px;
+    background: #fff;
+}
+
+/* ===== Visual helpers ===== */
+
+.details-section + .details-section {
+    border-top: 1px dashed #ddd;
+    padding-top: 10px;
+}
